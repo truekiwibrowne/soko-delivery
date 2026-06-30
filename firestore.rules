@@ -1,0 +1,96 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Helpers ───────────────────────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/Admins/$(request.auth.uid));
+    }
+
+    // Caller is a registered vendor for this specific tenant
+    function isVendorForTenant(tenantId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/Vendor_Accounts/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/Vendor_Accounts/$(request.auth.uid)).data.tenantId == tenantId;
+    }
+
+
+    // ─── Platform admin registry ───────────────────────────────────────────
+    // Create documents here manually in Firebase Console to grant admin access.
+    match /Admins/{uid} {
+      allow read:  if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+
+    // ─── Tenant registry ───────────────────────────────────────────────────
+    // Public read so customers can look up a store by slug.
+    // Any authenticated user can create their own tenant.
+    // Only the owner (or admin) can update branding/settings.
+    match /Platform_Tenants/{tenantId} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isSignedIn()
+        && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+
+    // ─── Vendor accounts ───────────────────────────────────────────────────
+    // Each vendor can only read and write their own account document.
+    match /Vendor_Accounts/{uid} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+
+
+    // ─── Products ──────────────────────────────────────────────────────────
+    // Customers read products without authenticating.
+    // Only the tenant's vendor (or admin) can create/edit/delete.
+    match /Tenants/{tenantId}/Products/{productId} {
+      allow read:  if true;
+      allow write: if isVendorForTenant(tenantId) || isAdmin();
+    }
+
+
+    // ─── Categories ────────────────────────────────────────────────────────
+    match /Tenants/{tenantId}/Categories/{categoryId} {
+      allow read:  if true;
+      allow write: if isVendorForTenant(tenantId) || isAdmin();
+    }
+
+
+    // ─── Orders ────────────────────────────────────────────────────────────
+    // Anyone (no auth required) can place an order — customers don't sign in.
+    // Anyone can read an order — needed so customers can track by order ID.
+    // Only the vendor can change the order status.
+    match /Tenants/{tenantId}/Orders/{orderId} {
+      allow create: if true;
+      allow read:   if true;
+      allow update: if isVendorForTenant(tenantId) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+
+    // ─── Store settings ────────────────────────────────────────────────────
+    // Customers read settings to see delivery fee, opening hours, etc.
+    // Only the vendor can change them.
+    match /Tenants/{tenantId}/Settings/{docId} {
+      allow read:  if true;
+      allow write: if isVendorForTenant(tenantId) || isAdmin();
+    }
+
+
+    // ─── Deny everything else ──────────────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+  }
+}
