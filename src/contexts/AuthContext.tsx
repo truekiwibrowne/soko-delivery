@@ -27,12 +27,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     return onAuthStateChanged(auth, async (u) => {
       setUser(u)
-      if (u) {
-        setVendor(await getVendorAccount(u.uid))
-      } else {
+      try {
+        if (u) {
+          setVendor(await getVendorAccount(u.uid))
+        } else {
+          setVendor(null)
+        }
+      } catch (e) {
+        console.error(e)
         setVendor(null)
+      } finally {
+        setLoading(false)
       }
-      setLoading(false)
     })
   }, [])
 

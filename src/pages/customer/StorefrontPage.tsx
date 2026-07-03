@@ -13,12 +13,13 @@ import { CheckoutModal } from '../../components/CheckoutModal'
 import { Spinner } from '../../components/Spinner'
 
 function StorefrontInner() {
-  const { tenant, settings } = useTenant()
+  const { tenant, settings, error } = useTenant()
   const navigate = useNavigate()
 
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [cartOpen, setCartOpen] = useState(false)
@@ -26,11 +27,18 @@ function StorefrontInner() {
 
   useEffect(() => {
     if (!tenant) return
-    Promise.all([getProducts(tenant.id), getCategories(tenant.id)]).then(([prods, cats]) => {
-      setProducts(prods)
-      setCategories(cats)
-      setLoading(false)
-    })
+    setLoading(true)
+    setLoadError(false)
+    Promise.all([getProducts(tenant.id), getCategories(tenant.id)])
+      .then(([prods, cats]) => {
+        setProducts(prods)
+        setCategories(cats)
+      })
+      .catch((e) => {
+        console.error(e)
+        setLoadError(true)
+      })
+      .finally(() => setLoading(false))
   }, [tenant])
 
   const filtered = useMemo(() => {
@@ -46,6 +54,15 @@ function StorefrontInner() {
   function handleOrderPlaced(orderId: string) {
     setCheckoutOpen(false)
     navigate(`/store/${tenant!.slug}/order/${orderId}`)
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center px-6 text-center text-gray-500">
+        <p className="text-4xl mb-3">⚠️</p>
+        <p className="font-medium">{error}</p>
+      </div>
+    )
   }
 
   if (!tenant || !settings) return <div className="min-h-screen flex items-center justify-center"><Spinner size="lg" /></div>
@@ -87,6 +104,11 @@ function StorefrontInner() {
 
         {loading ? (
           <div className="flex justify-center py-16"><Spinner size="lg" /></div>
+        ) : loadError ? (
+          <div className="text-center py-16 text-gray-400">
+            <p className="text-4xl mb-3">⚠️</p>
+            <p className="font-medium">Failed to load products. Please try again later.</p>
+          </div>
         ) : filtered.length === 0 ? (
           <div className="text-center py-16 text-gray-400">
             <p className="text-4xl mb-3">🔍</p>
@@ -126,7 +148,15 @@ function StorefrontInner() {
 }
 
 export function StorefrontPage() {
-  const { tenant } = useTenant()
+  const { tenant, error } = useTenant()
+  if (error) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center px-6 text-center text-gray-500">
+        <p className="text-4xl mb-3">⚠️</p>
+        <p className="font-medium">{error}</p>
+      </div>
+    )
+  }
   if (!tenant) return <div className="min-h-screen flex items-center justify-center"><Spinner size="lg" /></div>
   return (
     <CartProvider tenantSlug={tenant.slug}>

@@ -11,7 +11,7 @@ const STEPS: OrderStatus[] = ['pending', 'confirmed', 'preparing', 'ready', 'del
 
 export function OrderStatusPage() {
   const { orderId } = useParams<{ orderId: string }>()
-  const { tenant } = useTenant()
+  const { tenant, error } = useTenant()
   const [order, setOrder] = useState<Order | null>(null)
   const [notFound, setNotFound] = useState(false)
 
@@ -22,6 +22,15 @@ export function OrderStatusPage() {
       setOrder(o)
     })
   }, [orderId, tenant])
+
+  if (error) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center px-6 text-center text-gray-500">
+        <p className="text-4xl mb-3">⚠️</p>
+        <p className="font-medium">{error}</p>
+      </div>
+    )
+  }
 
   if (!tenant) return <div className="min-h-screen flex items-center justify-center"><Spinner size="lg" /></div>
 
